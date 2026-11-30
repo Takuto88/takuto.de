@@ -1,0 +1,53 @@
+---
+- name: Add Tailscale repository
+  deb822_repository:
+    name: tailscale
+    uris: "https://pkgs.tailscale.com/stable/debian"
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: main
+    architectures: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+    signed_by: "https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.gpg"
+    state: present
+
+- name: Install Tailscale
+  apt:
+    name: tailscale
+    state: present
+    update_cache: yes
+
+- name: Ensure tailscaled is enabled and started
+  systemd:
+    name: tailscaled
+    enabled: yes
+    state: started
+
+- name: Read the Tailscale state
+  command: tailscale status --json
+  register: tailscale_status
+  changed_when: false
+
+- name: Fail early when the server has to join but the auth key is missing
+  fail:
+    msg: "TAILSCALE_AUTH_KEY is not set or empty. The server is not part of the tailnet yet."
+  when:
+    - (tailscale_status.stdout | from_json).BackendState != 'Running'
+    - tailscale_auth_key | trim | length == 0
+
+# Subnet routes are not accepted by default on Linux
+- name: Join the tailnet
+  command:
+    argv:
+      - tailscale
+      - up
+      - "--auth-key={{ tailscale_auth_key }}"
+      - "--hostname={{ server_name }}"
+      - "--advertise-tags={{ tailscale_tag }}"
+      - --accept-dns=false
+      - --timeout=60s
+  when: (tailscale_status.stdout | from_json).BackendState != 'Running'
+  no_log: true
+
+- name: Read the tailnet address
+  command: tailscale ip -4
+  register: tailscale_ip
+  changed_when: false

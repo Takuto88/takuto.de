@@ -55,6 +55,13 @@ screego_password: "{{ lookup('env', 'SCREEGO_PASSWORD') | default('') }}"
 screego_turn_port_min: 50000
 screego_turn_port_max: 50200
 
+# Tailscale, used to reach the metrics without exposing them publicly
+# Set via environment variable:
+# export TAILSCALE_AUTH_KEY='tskey-...'
+# Only needed until the server has joined the tailnet.
+tailscale_auth_key: "{{ lookup('env', 'TAILSCALE_AUTH_KEY') | default('') }}"
+tailscale_tag: "tag:web"
+
 # Google Cloud DNS configuration for Let's Encrypt DNS challenge
 # Set these values via environment variables:
 # export GCLOUD_DNS_SA='{"type":"service_account",...}'

@@ -16,7 +16,7 @@
 # Appends to the packaged Origins-Pattern in 50unattended-upgrades, which
 # already covers the Debian security origin; bookworm-backports has its own
 # origin and label, so it stays excluded
-- name: Install all Debian and Docker updates and reboot when required
+- name: Install all Debian, Docker and Tailscale updates and reboot when required
   copy:
     dest: /etc/apt/apt.conf.d/51unattended-upgrades-local
     content: |
@@ -24,6 +24,7 @@
               "origin=Debian,codename=${distro_codename},label=Debian";
               "origin=Debian,codename=${distro_codename}-updates,label=Debian";
               "origin=Docker,archive=${distro_codename},label=Docker CE";
+              "origin=Tailscale,codename=${distro_codename}";
       };
 
       Unattended-Upgrade::Automatic-Reboot "true";
