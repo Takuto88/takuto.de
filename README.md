@@ -44,3 +44,12 @@ Turning it off:
 - For good: delete the `COMPUTER_GUEST_TOKEN` secret and run the workflow;
   a deploy without the token removes the container. This includes a local
   `ansible-playbook` run without the variable set.
+
+## nginx metrics
+
+`nginx-metrics` (Grafana Alloy) counts nginx-proxy's access log lines from
+journald and serves the counts on port 9113, for Prometheus on homelab over
+the tailnet: requests, bytes and response time per site and status. The log
+itself goes nowhere. The log format is set on nginx-proxy (`LOG_FORMAT` in
+`docker-compose.prod.yml`) and parsed in `nginx-metrics/config.alloy`;
+change both together.

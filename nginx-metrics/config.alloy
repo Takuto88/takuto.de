@@ -1,0 +1,67 @@
+// Request metrics of nginx-proxy, counted from its access log in journald.
+// Nothing of the log is kept or sent anywhere: only the counters below,
+// on Alloy's own /metrics, which Prometheus on homelab scrapes.
+
+loki.source.journal "nginx_proxy" {
+  matches    = "CONTAINER_NAME=nginx-proxy"
+  // Without a stored position: start at the end, not with hours of old lines
+  max_age    = "1m"
+  forward_to = [loki.process.nginx_proxy.receiver]
+}
+
+loki.process "nginx_proxy" {
+  // forego prefixes each line with the process name and colour codes.
+  // Lines that do not match (docker-gen, errors) have no status and count nowhere
+  stage.regex {
+    expression = "nginx\\.1 +\\| \\x1b\\[0m(?P<line>.*)$"
+  }
+
+  // LOG_FORMAT of nginx-proxy (docker-compose.prod.yml)
+  stage.regex {
+    source     = "line"
+    expression = "^(?P<raw_host>\\S+) \\S+ - \\S+ \\[[^\\]]+\\] \"[^\"]*\" (?P<status>\\d{3}) (?P<bytes>\\d+) \"[^\"]*\" \"(?:[^\"\\\\]|\\\\.)*\" \"[^\"]*\" (?P<request_time>[0-9.]+)$"
+  }
+
+  // Hosts are whatever clients send; only this domain's names become labels
+  stage.regex {
+    source     = "raw_host"
+    expression = "^(?P<site>(?:[a-z0-9-]+\\.)?takuto\\.de)$"
+  }
+
+  stage.template {
+    source   = "site"
+    template = "{{ or .site \"other\" }}"
+  }
+
+  stage.labels {
+    values = { site = "", status = "" }
+  }
+
+  stage.metrics {
+    metric.counter {
+      name                = "nginx_requests_total"
+      description         = "Requests answered by nginx-proxy"
+      source              = "status"
+      action              = "inc"
+      max_idle_duration   = "720h"
+    }
+
+    metric.counter {
+      name                = "nginx_response_bytes_total"
+      description         = "Body bytes sent by nginx-proxy"
+      source              = "bytes"
+      action              = "add"
+      max_idle_duration   = "720h"
+    }
+
+    metric.histogram {
+      name                = "nginx_request_duration_seconds"
+      description         = "Time from the first byte read to the last byte sent"
+      source              = "request_time"
+      buckets             = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300]
+      max_idle_duration   = "720h"
+    }
+  }
+
+  forward_to = []
+}

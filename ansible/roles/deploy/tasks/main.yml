@@ -19,6 +19,7 @@
     - /opt/takuto-website
     - /opt/takuto-website/uploads
     - /opt/takuto-website/computer-guest
+    - /opt/takuto-website/nginx-metrics
 
 - name: Copy docker-compose files to deployment directory
   copy:
@@ -49,6 +50,12 @@
       proxy_read_timeout 600s;
       proxy_send_timeout 600s;
     dest: "/opt/nginx-proxy/vhost.d/{{ computer_guest_domain }}_location"
+    mode: '0644'
+
+- name: Copy the nginx metrics config
+  copy:
+    src: "{{ playbook_dir }}/../nginx-metrics/config.alloy"
+    dest: /opt/takuto-website/nginx-metrics/
     mode: '0644'
 
 - name: Read existing Screego htpasswd file

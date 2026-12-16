@@ -65,6 +65,10 @@ services:
     image: ghcr.io/takuto88/takuto-de-nginx-proxy:${NGINX_PROXY_VERSION}
     container_name: nginx-proxy
     restart: always
+    environment:
+      # nginx-proxy's default with $request_time appended, which
+      # nginx-metrics/config.alloy parses; $$ is a literal $ for Compose
+      - 'LOG_FORMAT=$$host $$remote_addr - $$remote_user [$$time_local] "$$request" $$status $$body_bytes_sent "$$http_referer" "$$http_user_agent" "$$upstream_addr" $$request_time'
     ports:
       - "80:80"
       - "443:443"
@@ -77,6 +81,29 @@ services:
       - /opt/nginx-proxy/html:/usr/share/nginx/html
       - /opt/nginx-proxy/certs:/etc/nginx/certs:ro
       - /opt/nginx-proxy/htpasswd:/etc/nginx/htpasswd:ro
+    logging:
+      driver: journald
+      options:
+        tag: "{{.Name}}"
+
+  nginx-metrics:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    # Port 9113 is closed in the Hetzner firewall; homelab scrapes it over
+    # the tailnet
+    network_mode: host
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:9113
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./nginx-metrics/config.alloy:/etc/alloy/config.alloy:ro
+      - nginx-metrics-data:/var/lib/alloy/data
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
     logging:
       driver: journald
       options:
@@ -101,6 +128,9 @@ services:
       driver: journald
       options:
         tag: "{{.Name}}"
+
+volumes:
+  nginx-metrics-data:
 
 networks:
   nginx-proxy:
