@@ -16,6 +16,18 @@ map $uri $computer_guest_is_entry {
     default 0;
 }
 
+# Browsers fetch these without cookies: the manifest always, Safari its
+# icons too. They show nothing but the Computer's icon.
+map $uri $computer_guest_is_icon {
+    /favicon.ico 1;
+    /apple-touch-icon.png 1;
+    /apple-touch-icon-precomposed.png 1;
+    /web/icon-180.png 1;
+    /web/icon-512.png 1;
+    /web/manifest.json 1;
+    default 0;
+}
+
 server {
     listen 80;
     server_name _;
@@ -29,8 +41,8 @@ server {
     if (-f /tmp/computer-guest-closed) {
         return 404;
     }
-    set $computer_guest_gate "$computer_guest_has_cookie$computer_guest_is_entry";
-    if ($computer_guest_gate = "00") {
+    set $computer_guest_gate "$computer_guest_has_cookie$computer_guest_is_entry$computer_guest_is_icon";
+    if ($computer_guest_gate = "000") {
         return 404;
     }
 
