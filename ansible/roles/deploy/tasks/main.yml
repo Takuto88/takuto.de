@@ -39,6 +39,7 @@
   loop:
     - { name: default.conf.template, mode: '0644' }
     - { name: close-after.sh, mode: '0755' }
+  register: computer_guest_files
 
 # Read by nginx-proxy only when a container starts, so it comes first
 - name: Configure nginx-proxy for the Computer's streamed answers and uploads
@@ -57,6 +58,7 @@
     src: "{{ playbook_dir }}/../nginx-metrics/config.alloy"
     dest: /opt/takuto-website/nginx-metrics/
     mode: '0644'
+  register: nginx_metrics_config
 
 - name: Read existing Screego htpasswd file
   slurp:
@@ -130,6 +132,25 @@
     profiles: "{{ ['computer-guest'] if computer_guest_token | length > 0 else [] }}"
     env_files:
       - .env
+
+# Compose recreates a container only when its own settings change, not
+# when a file mounted into it does
+- name: Restart containers whose mounted config changed
+  community.docker.docker_compose_v2:
+    project_src: /opt/takuto-website
+    files:
+      - docker-compose.yml
+      - docker-compose.prod.yml
+    profiles: "{{ ['computer-guest'] if computer_guest_token | length > 0 else [] }}"
+    env_files:
+      - .env
+    services: >-
+      {{ (['computer-guest'] if computer_guest_files.changed and computer_guest_token | length > 0 else [])
+         + (['nginx-metrics'] if nginx_metrics_config.changed else []) }}
+    state: restarted
+  when: >-
+    (computer_guest_files.changed and computer_guest_token | length > 0)
+    or nginx_metrics_config.changed
 
 # Compose leaves a running container of an inactive profile alone
 - name: Stop serving the Computer to guests without a token
