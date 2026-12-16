@@ -206,6 +206,20 @@
         service_account_file: "{{ gcp_creds_dir.path }}/credentials.json"
         state: present
       delegate_to: localhost
+
+    - name: Update DNS CNAME record for the Computer guest subdomain in Google Cloud DNS
+      google.cloud.gcp_dns_resource_record_set:
+        name: "{{ computer_guest_domain }}."
+        type: 'CNAME'
+        ttl: 300
+        target:
+          - "{{ gcloud_dns_domain }}."
+        managed_zone: "{{ managed_zone }}"
+        project: "{{ gcp_project_id }}"
+        auth_kind: "serviceaccount"
+        service_account_file: "{{ gcp_creds_dir.path }}/credentials.json"
+        state: present
+      delegate_to: localhost
   always:
     - name: Remove temporary GCP credentials
       file:
