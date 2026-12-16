@@ -18,6 +18,7 @@
     - /opt/nginx-proxy/htpasswd
     - /opt/takuto-website
     - /opt/takuto-website/uploads
+    - /opt/takuto-website/computer-guest
 
 - name: Copy docker-compose files to deployment directory
   copy:
@@ -28,6 +29,27 @@
     - "docker-compose.yml"
     - "docker-compose.prod.yml"
 
+
+- name: Copy the Computer guest proxy files
+  copy:
+    src: "{{ playbook_dir }}/../computer-guest/{{ item.name }}"
+    dest: /opt/takuto-website/computer-guest/
+    mode: "{{ item.mode }}"
+  loop:
+    - { name: default.conf.template, mode: '0644' }
+    - { name: close-after.sh, mode: '0755' }
+
+# Read by nginx-proxy only when a container starts, so it comes first
+- name: Configure nginx-proxy for the Computer's streamed answers and uploads
+  copy:
+    content: |
+      client_max_body_size 100m;
+      proxy_buffering off;
+      proxy_request_buffering off;
+      proxy_read_timeout 600s;
+      proxy_send_timeout 600s;
+    dest: "/opt/nginx-proxy/vhost.d/{{ computer_guest_domain }}_location"
+    mode: '0644'
 
 - name: Read existing Screego htpasswd file
   slurp:
@@ -82,8 +104,14 @@
       SCREEGO_DOMAIN={{ screego_domain }}
       SCREEGO_EXTERNAL_IP={{ ([ansible_facts['default_ipv4']['address']] + ([ansible_facts['default_ipv6']['address']] if ansible_facts['default_ipv6']['address'] is defined else [])) | join(',') }}
       SCREEGO_TURN_PORT_RANGE={{ screego_turn_port_min }}:{{ screego_turn_port_max }}
+      COMPUTER_GUEST_DOMAIN={{ computer_guest_domain }}
+      COMPUTER_GUEST_TOKEN={{ computer_guest_token }}
+      COMPUTER_GUEST_UNTIL={{ computer_guest_until }}
+      COMPUTER_GUEST_UPSTREAM_NAME={{ computer_guest_upstream_name }}
+      COMPUTER_GUEST_UPSTREAM_ADDRESS={{ computer_guest_upstream_address }}
     dest: /opt/takuto-website/.env
     mode: '0600'
+  no_log: true
 
 - name: Run website with Docker Compose
   community.docker.docker_compose_v2:
@@ -92,8 +120,16 @@
       - docker-compose.yml
       - docker-compose.prod.yml
     state: present
+    profiles: "{{ ['computer-guest'] if computer_guest_token | length > 0 else [] }}"
     env_files:
       - .env
+
+# Compose leaves a running container of an inactive profile alone
+- name: Stop serving the Computer to guests without a token
+  community.docker.docker_container:
+    name: computer-guest
+    state: absent
+  when: computer_guest_token | length == 0
 
 - name: Prune unused Docker images
   community.docker.docker_prune:
@@ -122,3 +158,15 @@
   until: screego_health_check.status == 401
   delegate_to: localhost
   become: no
+
+- name: Check the Computer is closed to visitors without the link
+  uri:
+    url: "https://{{ computer_guest_domain }}/"
+    status_code: 404
+  register: computer_guest_health_check
+  retries: 12
+  delay: 15
+  until: computer_guest_health_check.status == 404
+  delegate_to: localhost
+  become: no
+  when: computer_guest_token | length > 0

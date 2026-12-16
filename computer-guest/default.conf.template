@@ -1,0 +1,72 @@
+# The Computer, a voice assistant on the owner's workstation, for guests:
+# proxied over the tailnet to its Tailscale Service, which identifies every
+# request as this server and so as a guest. Rendered by the nginx image's
+# envsubst; only variables set in the container's environment are replaced.
+
+# As many turns at once as the voice reads aloud at once
+limit_conn_zone $server_name zone=computer_all_turns:1m;
+
+map $cookie_computer_guest $computer_guest_has_cookie {
+    "${COMPUTER_GUEST_TOKEN}" 1;
+    default 0;
+}
+
+map $uri $computer_guest_is_entry {
+    "/${COMPUTER_GUEST_TOKEN}" 1;
+    default 0;
+}
+
+server {
+    listen 80;
+    server_name _;
+
+    absolute_redirect off;
+    # The Computer's own limit, for a flagged copy with its recordings
+    client_max_body_size 100m;
+    limit_conn_status 503;
+
+    # Written by close-after.sh once the end date has passed
+    if (-f /tmp/computer-guest-closed) {
+        return 404;
+    }
+    set $computer_guest_gate "$computer_guest_has_cookie$computer_guest_is_entry";
+    if ($computer_guest_gate = "00") {
+        return 404;
+    }
+
+    proxy_http_version 1.1;
+    proxy_ssl_server_name on;
+    proxy_ssl_name ${COMPUTER_GUEST_UPSTREAM_NAME};
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 3;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_set_header Host ${COMPUTER_GUEST_UPSTREAM_NAME};
+    proxy_set_header Cookie "";
+    proxy_set_header X-Forwarded-For "";
+    # Turns answer as a stream of events and may think for minutes
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 600s;
+    proxy_send_timeout 600s;
+
+    location = /${COMPUTER_GUEST_TOKEN} {
+        add_header Set-Cookie "computer_guest=${COMPUTER_GUEST_TOKEN}; Path=/; Max-Age=7776000; Secure; HttpOnly; SameSite=Lax" always;
+        add_header Cache-Control "no-store" always;
+        return 302 /;
+    }
+
+    # All guests share this server's identity there, so its per-device
+    # limits would apply to all of them together
+    location ^~ /api/sync {
+        return 404;
+    }
+
+    location = /api/turn {
+        limit_conn computer_all_turns 4;
+        proxy_pass https://${COMPUTER_GUEST_UPSTREAM_ADDRESS};
+    }
+
+    location / {
+        proxy_pass https://${COMPUTER_GUEST_UPSTREAM_ADDRESS};
+    }
+}

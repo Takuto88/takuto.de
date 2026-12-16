@@ -55,6 +55,18 @@ screego_password: "{{ lookup('env', 'SCREEGO_PASSWORD') | default('') }}"
 screego_turn_port_min: 50000
 screego_turn_port_max: 50200
 
+# The Computer (voice assistant on tijgereend) for guests at
+# https://<computer_guest_domain>/<token>, proxied to its Tailscale Service.
+# Without a token it is not served. Set via environment variable:
+# export COMPUTER_GUEST_TOKEN='...'
+computer_guest_domain: "computer.takuto.de"
+computer_guest_token: "{{ lookup('env', 'COMPUTER_GUEST_TOKEN') | default('') }}"
+# Last day it is served (UTC); afterwards every request gets a 404
+computer_guest_until: "2027-01-31"
+# svc:lcars; the server runs without MagicDNS, so its address is given too
+computer_guest_upstream_name: "lcars.tail0b2b7b.ts.net"
+computer_guest_upstream_address: "100.78.82.93"
+
 # Tailscale, used to reach the metrics without exposing them publicly
 # Set via environment variable:
 # export TAILSCALE_AUTH_KEY='tskey-...'

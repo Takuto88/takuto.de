@@ -34,6 +34,31 @@ services:
       options:
         tag: "{{.Name}}"
 
+  computer-guest:
+    image: nginx:1.31.10-alpine
+    container_name: computer-guest
+    # Started only while a token is set (see the deploy role)
+    profiles:
+      - computer-guest
+    restart: unless-stopped
+    networks:
+      - nginx-proxy
+    volumes:
+      - ./computer-guest/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./computer-guest/close-after.sh:/docker-entrypoint.d/40-close-after.sh:ro
+    environment:
+      - VIRTUAL_HOST=${COMPUTER_GUEST_DOMAIN}
+      - VIRTUAL_PORT=80
+      - LETSENCRYPT_HOST=${COMPUTER_GUEST_DOMAIN}
+      - COMPUTER_GUEST_TOKEN=${COMPUTER_GUEST_TOKEN}
+      - COMPUTER_GUEST_UNTIL=${COMPUTER_GUEST_UNTIL}
+      - COMPUTER_GUEST_UPSTREAM_NAME=${COMPUTER_GUEST_UPSTREAM_NAME}
+      - COMPUTER_GUEST_UPSTREAM_ADDRESS=${COMPUTER_GUEST_UPSTREAM_ADDRESS}
+    logging:
+      driver: journald
+      options:
+        tag: "{{.Name}}"
+
   nginx-proxy:
     # Upstream 1.10.2 ships vulnerable nginx 1.31.0, so build our own image on
     # nginx 1.31.9 (see Dockerfile.nginx-proxy) until upstream releases a fix
