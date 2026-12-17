@@ -1,4 +1,4 @@
-FROM nginx:1.31.10-alpine
+FROM nginx:1.31.11-alpine
 
 RUN rm -rf /usr/share/nginx/html/*
 
